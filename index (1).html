@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chez Prototype</title>
+<style>
+:root{--bg:#f6f4f8;--card:#fff;--ink:#241629;--mute:#6d6275;--brand:#3b1f3f;--accent:#13a583;--on:#fff;--line:#e3dde8;--warn:#c4571a}
+@media (prefers-color-scheme:dark){:root{--bg:#17101a;--card:#241a28;--ink:#f1eaf4;--mute:#a99bb0;--brand:#d9b6e0;--accent:#2fd1a9;--on:#0c1a16;--line:#3a2d40;--warn:#ff9a5c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Georgia,serif;line-height:1.4;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.wrap{max-width:480px;margin:0 auto;padding:16px 16px 40px}h1{font-size:1.7rem;margin:6px 0 2px;color:var(--brand)}h2{font-size:1.2rem;margin:18px 0 8px}
+.sub,.price,.hint{color:var(--mute);font:.9rem system-ui,sans-serif}.sub{margin:0 0 14px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}.l{display:flex;align-items:center;gap:10px}
+button,.file{font:600 1rem system-ui,sans-serif;border:0;border-radius:10px;padding:11px 16px;background:var(--accent);color:var(--on);cursor:pointer;display:inline-block}
+button.ghost,.file{background:transparent;color:var(--brand);border:1px solid var(--line)}button.big{width:100%;padding:16px;margin:8px 0}
+button.round{width:36px;height:36px;padding:0;font-size:1.2rem}button:disabled{opacity:.5}.file input{display:none}
+input{font:inherit;width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin:4px 0}
+img{width:60px;height:60px;object-fit:cover;border-radius:10px;flex:none}
+.qty{display:flex;align-items:center;gap:10px;font-family:system-ui,sans-serif}
+.tag{font:.8rem system-ui,sans-serif;padding:3px 9px;border-radius:99px;background:var(--line)}.t1{background:var(--warn);color:#fff}.t2{background:var(--brand);color:var(--bg)}.t3{background:var(--accent);color:var(--on)}
+.err{color:var(--warn);font:.9rem system-ui,sans-serif;min-height:1.3em}
+.tabs{display:flex;gap:6px;margin:8px 0;overflow-x:auto}.tabs button{flex:none;padding:9px 12px;font-size:.9rem}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.kpi b{display:block;font-size:1.2rem;color:var(--brand)}.kpi span{font:.75rem system-ui,sans-serif;color:var(--mute)}
+.chart{display:flex;align-items:flex-end;gap:8px;height:150px}.bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font:.7rem system-ui,sans-serif;color:var(--mute)}
+.bar i{display:block;width:100%;background:var(--accent);border-radius:6px 6px 0 0;min-height:2px}
+table{width:100%;border-collapse:collapse;font:.9rem system-ui,sans-serif}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}
+.qrs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.qr{text-align:center}.qr svg{width:100%;height:auto;background:#fff;padding:6px;border-radius:8px}
+</style>
+</head>
+<body>
+<div class="wrap" id="app">Chargement…</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+(function(){
+var SB_URL='https://glgkslbnnbofqcsksabt.supabase.co',SB_KEY='sb_publishable_PVLvzVYnxCvz7B9uGHftDg_ukgIsEM6';
+var db=window.supabase.createClient(SB_URL,SB_KEY),app=document.getElementById('app');
+var ST=['recue','preparation','prete','servie'],LB={recue:'Reçue',preparation:'En préparation',prete:'Prête',servie:'Servie'};
+var tbl=new URLSearchParams(location.search).get('table');
+var view=tbl?'client':'home',tab='orders',role='',menu=[],allMenu=[],cart={},cname=tbl?'Table '+tbl.replace(/[^0-9A-Za-z]/g,'').slice(0,6):'',cerr='',em='',pw='',err='',mmsg='',orders=[],hist=[],stats=[],codes=[],chan=null,nT=10,actx=null;
+try{codes=JSON.parse(localStorage.getItem('resto-codes'))||[]}catch(e){}
+function saveCodes(){try{localStorage.setItem('resto-codes',JSON.stringify(codes.slice(-10)))}catch(e){}}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function eur(n){return Number(n).toFixed(2).replace('.',',')+' €'}
+function sc(s){return 't'+Math.max(0,ST.indexOf(s))}
+function total(){return menu.reduce(function(a,m){return a+(cart[m.id]||0)*Number(m.price)},0)}
+function unlock(){try{actx=actx||new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}
+function beep(){try{if(actx){var o=actx.createOscillator(),g=actx.createGain();o.connect(g);g.connect(actx.destination);o.frequency.value=880;g.gain.value=.25;o.start();o.stop(actx.currentTime+.5)}}catch(e){}if(navigator.vibrate)navigator.vibrate(200)}
+function head(t,s,out){return '<div class="top"><div><h1>'+t+'</h1><p class="sub">'+s+'</p></div>'+(out?'<button class="ghost" data-a="logout">Déconnexion</button>':view!=='home'?'<button class="ghost" data-a="go" data-v="home">Retour</button>':'')+'</div>'}
+function home(){return head('Chez Prototype','Bienvenue')+'<button class="big" data-a="go" data-v="client">Commander</button><button class="big ghost" data-a="go" data-v="login">Espace équipe</button>'}
+function login(){return head('Espace équipe','Personnel et administrateur')+'<input id="em" type="email" placeholder="Email" autocomplete="username" value="'+esc(em)+'"><input id="pw" type="password" placeholder="Mot de passe" autocomplete="current-password" value="'+esc(pw)+'"><div class="err">'+err+'</div><button class="big" data-a="login">Se connecter</button>'}
+function client(){
+  var h=head('Menu',tbl?'Table '+esc(tbl):'Commande depuis ton téléphone');
+  if(!menu.length)h+='<p class="sub">Chargement du menu…</p>';
+  menu.forEach(function(m){h+='<div class="card row"><div class="l">'+(m.image_url?'<img src="'+esc(m.image_url)+'" alt="">':'')+'<div>'+esc(m.name)+'<div class="price">'+esc(m.description||'')+' · '+eur(m.price)+'</div></div></div><div class="qty"><button class="round ghost" data-a="sub" data-v="'+m.id+'" aria-label="Retirer">−</button><b>'+(cart[m.id]||0)+'</b><button class="round" data-a="add" data-v="'+m.id+'" aria-label="Ajouter">+</button></div></div>'});
+  h+='<input id="nm" placeholder="Ton prénom ou numéro de table" value="'+esc(cname)+'"><div class="err">'+cerr+'</div><button class="big" data-a="order">Commander · '+eur(total())+'</button>';
+  if(codes.length){h+='<h2>Mes commandes</h2>';codes.slice().reverse().forEach(function(c){h+='<div class="card row"><div>Commande #'+c.id+'</div><span class="tag '+sc(c.s)+'">'+LB[c.s]+'</span></div>'})}
+  return h}
+function itemsTxt(o){return o.order_items.map(function(x){return x.quantity+' × '+esc(x.menu_items?x.menu_items.name:'?')}).join(', ')}
+function staff(){
+  var T=[['orders','Commandes'],['stats','Chiffres'],['hist','Historique'],['menu','Menu'],['qr','QR tables']],h='';
+  if(role==='admin')h='<div class="tabs">'+T.map(function(t){return '<button class="'+(tab===t[0]?'':'ghost')+'" data-a="tab" data-v="'+t[0]+'">'+t[1]+'</button>'}).join('')+'</div>';
+  var body=role!=='admin'||tab==='orders'?ordersView():tab==='stats'?statsView():tab==='hist'?histView():tab==='menu'?menuView():qrView();
+  return head(role==='admin'?'Administration':'Commandes','Connecté en tant que '+(role==='admin'?'administrateur':'personnel'),1)+h+body}
+function ordersView(){
+  if(!orders.length)return '<p class="sub">Aucune commande en cours.</p>';
+  return orders.map(function(o){var i=ST.indexOf(o.status);
+    return '<div class="card"><div class="row"><b>#'+o.id+' · '+esc(o.customer_name)+'</b><span class="tag '+sc(o.status)+'">'+LB[o.status]+'</span></div><div class="price">'+itemsTxt(o)+'</div><button class="big" data-a="next" data-v="'+o.id+'" data-s="'+ST[i+1]+'">Passer à : '+LB[ST[i+1]]+'</button></div>'}).join('')}
+function histView(){
+  if(!hist.length)return '<p class="sub">Aucune commande servie pour le moment.</p>';
+  return hist.map(function(o){return '<div class="card"><div class="row"><b>#'+o.id+' · '+esc(o.customer_name)+'</b><span>'+eur(o.total)+'</span></div><div class="price">'+new Date(o.created_at).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+itemsTxt(o)+'</div></div>'}).join('')}
+function menuView(){
+  var h='<div class="err">'+mmsg+'</div><div class="card"><b>Ajouter un plat</b><input id="an" placeholder="Nom"><input id="ad" placeholder="Description"><input id="ap" type="number" step="0.5" placeholder="Prix en €"><button class="big" data-a="addItem">Ajouter</button></div>';
+  return h+allMenu.map(function(m){var id=m.id;
+    return '<div class="card"><div class="l">'+(m.image_url?'<img src="'+esc(m.image_url)+'" alt="">':'')+'<div style="flex:1"><input id="n'+id+'" value="'+esc(m.name)+'"><input id="d'+id+'" value="'+esc(m.description||'')+'" placeholder="Description"><input id="p'+id+'" type="number" step="0.5" value="'+m.price+'"></div></div><div class="row"><button data-a="save" data-v="'+id+'">Enregistrer</button><label class="file">Photo<input type="file" accept="image/*" data-up="'+id+'"></label><button class="ghost" data-a="avail" data-v="'+id+'">'+(m.available?'Visible':'Masqué')+'</button></div></div>'}).join('')}
+function qrView(){
+  var base=location.origin+location.pathname,h='<div class="card"><input id="nt" type="number" min="1" max="60" value="'+nT+'"><button class="big ghost" data-a="nt">Nombre de tables</button><p class="hint">Chaque QR code ouvre le menu avec la table déjà indiquée. Fais une capture d’écran ou imprime-les.</p></div><div class="qrs">';
+  for(var i=1;i<=nT;i++){var q=qrcode(0,'M');q.addData(base+'?table='+i);q.make();h+='<div class="card qr"><b>Table '+i+'</b>'+q.createSvgTag(4,0)+'</div>'}
+  return h+'</div>'}
+function statsView(){
+  if(!stats.length)return '<p class="sub">Chargement…</p>';
+  var t=stats[stats.length-1],mx=Math.max.apply(null,stats.map(function(r){return Number(r.revenue)}).concat([1]));
+  return '<div class="kpis"><div class="kpi"><b>'+eur(t.revenue)+'</b><span>CA aujourd’hui</span></div><div class="kpi"><b>'+t.orders_count+'</b><span>Commandes</span></div><div class="kpi"><b>'+eur(t.avg_basket)+'</b><span>Panier moyen</span></div></div>'+
+  '<h2>Chiffre d’affaires sur 7 jours</h2><div class="card"><div class="chart">'+stats.map(function(r){return '<div class="bar"><i style="height:'+Math.round(Number(r.revenue)/mx*100)+'%"></i>'+String(r.day).slice(8)+'</div>'}).join('')+'</div></div>'+
+  '<h2>Détail par jour</h2><div class="card"><table><tr><th>Jour</th><th>Commandes</th><th>CA</th></tr>'+stats.slice().reverse().map(function(r){return '<tr><td>'+String(r.day).slice(8)+'/'+String(r.day).slice(5,7)+'</td><td>'+r.orders_count+'</td><td>'+eur(r.revenue)+'</td></tr>'}).join('')+'</table></div>'}
+function render(){app.innerHTML=view==='home'?home():view==='login'?login():view==='client'?client():staff()}
+var SEL='id,customer_name,status,total,created_at,order_items(quantity,menu_items(name))';
+async function loadMenu(){var r=await db.from('menu_items').select('*').eq('available',true).order('id');if(!r.error){menu=r.data;if(view==='client')render()}}
+async function loadAllMenu(){var r=await db.from('menu_items').select('*').order('id');if(!r.error){allMenu=r.data;render()}}
+async function loadOrders(){var r=await db.from('orders').select(SEL).neq('status','servie').order('created_at');if(!r.error){orders=r.data;if(view==='staff'&&tab==='orders')render()}}
+async function loadHist(){var r=await db.from('orders').select(SEL).eq('status','servie').order('created_at',{ascending:false}).limit(50);if(!r.error){hist=r.data;render()}}
+async function loadStats(){var r=await db.rpc('daily_stats',{p_days:7});if(!r.error){stats=r.data;if(tab==='stats')render()}}
+function refresh(){loadOrders();if(role==='admin')loadStats()}
+async function enter(){
+  var u=(await db.auth.getUser()).data.user;if(!u)return render();
+  var p=await db.from('profiles').select('role').eq('id',u.id).maybeSingle();
+  if(!p.data){err='Compte sans rôle : ajoute-le dans la table profiles.';await db.auth.signOut();view='login';return render()}
+  role=p.data.role;view='staff';tab='orders';await loadOrders();if(role==='admin')loadStats();
+  if(chan)db.removeChannel(chan);
+  chan=db.channel('orders-live').on('postgres_changes',{event:'INSERT',schema:'public',table:'orders'},function(){beep();refresh()}).on('postgres_changes',{event:'UPDATE',schema:'public',table:'orders'},refresh).subscribe();render()}
+async function pollStatus(){
+  if(view!=='client')return;var ch=false;
+  for(var i=0;i<codes.length;i++){if(codes[i].s==='servie')continue;var r=await db.rpc('get_order_status',{p_code:codes[i].code});if(r.data&&r.data!==codes[i].s){codes[i].s=r.data;ch=true}}
+  if(ch){saveCodes();render()}}
+function val(id){var e=document.getElementById(id);return e?e.value:''}
+app.addEventListener('input',function(e){var i=e.target.id;if(i==='nm')cname=e.target.value;if(i==='em')em=e.target.value;if(i==='pw')pw=e.target.value});
+app.addEventListener('change',async function(e){
+  var id=e.target.dataset.up,f=e.target.files&&e.target.files[0];if(!id||!f)return;
+  if(f.size>3e6){mmsg='Photo trop lourde (3 Mo maximum).';return render()}
+  mmsg='Envoi de la photo…';render();
+  var path=id+'-'+Date.now()+'.'+(f.name.split('.').pop()||'jpg').toLowerCase();
+  var u=await db.storage.from('menu').upload(path,f,{upsert:true});
+  if(u.error){mmsg='Erreur photo : '+u.error.message;return render()}
+  var url=db.storage.from('menu').getPublicUrl(path).data.publicUrl;
+  var r=await db.from('menu_items').update({image_url:url}).eq('id',id);
+  mmsg=r.error?'Erreur : '+r.error.message:'Photo enregistrée.';loadAllMenu()});
+app.addEventListener('click',async function(e){
+  unlock();var b=e.target.closest('[data-a]');if(!b)return;var a=b.dataset.a,v=b.dataset.v;
+  if(a==='go'){view=v;err='';cerr='';if(v==='client'){loadMenu();pollStatus()}}
+  else if(a==='add')cart[v]=(cart[v]||0)+1;
+  else if(a==='sub')cart[v]=Math.max(0,(cart[v]||0)-1);
+  else if(a==='tab'){tab=v;mmsg='';if(v==='stats')loadStats();if(v==='hist')loadHist();if(v==='menu')loadAllMenu()}
+  else if(a==='nt'){nT=Math.min(60,Math.max(1,parseInt(val('nt'),10)||10))}
+  else if(a==='addItem'){var n=val('an').trim(),p=parseFloat(val('ap'));
+    if(!n||isNaN(p)||p<0)mmsg='Indique un nom et un prix.';else{var r=await db.from('menu_items').insert({name:n,description:val('ad').trim(),price:p});mmsg=r.error?'Erreur : '+r.error.message:'Plat ajouté.';await loadAllMenu();return}}
+  else if(a==='save'){var p2=parseFloat(val('p'+v));if(isNaN(p2)||p2<0)mmsg='Prix invalide.';else{var r2=await db.from('menu_items').update({name:val('n'+v).trim(),description:val('d'+v).trim(),price:p2}).eq('id',v);mmsg=r2.error?'Erreur : '+r2.error.message:'Plat enregistré.';await loadAllMenu();return}}
+  else if(a==='avail'){var m=allMenu.filter(function(x){return String(x.id)===v})[0];if(m){await db.from('menu_items').update({available:!m.available}).eq('id',v);mmsg='';await loadAllMenu();return}}
+  else if(a==='order'){
+    var its=menu.filter(function(m){return cart[m.id]}).map(function(m){return{item_id:m.id,qty:cart[m.id]}});
+    if(!its.length)cerr='Ajoute au moins un plat.';else if(!cname.trim())cerr='Indique ton prénom ou ta table.';
+    else{b.disabled=true;var r3=await db.rpc('place_order',{p_name:cname.trim(),p_items:its});
+      if(r3.error)cerr='Erreur : '+r3.error.message;else{cerr='';codes.push({id:r3.data.order_id,code:r3.data.tracking_code,s:'recue'});saveCodes();cart={}}}}
+  else if(a==='login'){var r4=await db.auth.signInWithPassword({email:em.trim(),password:pw});if(r4.error){err='Email ou mot de passe incorrect.'}else{pw='';err='';return enter()}}
+  else if(a==='logout'){await db.auth.signOut();if(chan){db.removeChannel(chan);chan=null}role='';view='home'}
+  else if(a==='next'){await db.from('orders').update({status:b.dataset.s}).eq('id',v);await loadOrders();if(role==='admin')loadStats();return}
+  render()});
+setInterval(pollStatus,8000);
+loadMenu();db.auth.getSession().then(function(s){if(s.data.session)enter();else render()});
+})();
+</script>
+</body>
+</html>
