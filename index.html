@@ -20,7 +20,7 @@ input{font:inherit;width:100%;padding:11px;border-radius:10px;border:1px solid v
 img{width:60px;height:60px;object-fit:cover;border-radius:10px;flex:none}
 .qty{display:flex;align-items:center;gap:10px;font-family:system-ui,sans-serif}
 .tag{font:.8rem system-ui,sans-serif;padding:3px 9px;border-radius:99px;background:var(--line)}.t1{background:var(--warn);color:#fff}.t2{background:var(--brand);color:var(--bg)}.t3,.t4{background:var(--accent);color:var(--on)}.tx{background:#a33;color:#fff}
-.err{color:var(--warn);font:.9rem system-ui,sans-serif;min-height:1.3em}
+.ph{display:flex;gap:8px;align-items:center}.ph span{font:600 1rem system-ui,sans-serif;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}.err{color:var(--warn);font:.9rem system-ui,sans-serif;min-height:1.3em}
 .tabs{display:flex;gap:6px;margin:8px 0;overflow-x:auto}.tabs button{flex:none;padding:9px 12px;font-size:.9rem}
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
 .kpi b{display:block;font-size:1.2rem;color:var(--brand)}.kpi span{font:.75rem system-ui,sans-serif;color:var(--mute)}
@@ -47,6 +47,7 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function eur(n){return Number(n).toFixed(2).replace('.',',')+' €'}
 function sc(s){return s==='annulee'?'tx':'t'+Math.max(0,ST.indexOf(s))}
 function total(){return menu.reduce(function(a,m){return a+(cart[m.id]||0)*Number(m.price)},0)}
+function fmt(d){var m=String(d).match(/^(\d{0,2})(\d{0,3})(\d{0,2})(\d{0,2})/);return[m[1],m[2],m[3],m[4]].filter(Boolean).join(' ')}
 function unlock(){try{actx=actx||new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}
 function beep(){try{if(actx){var o=actx.createOscillator(),g=actx.createGain();o.connect(g);g.connect(actx.destination);o.frequency.value=880;g.gain.value=.25;o.start();o.stop(actx.currentTime+.5)}}catch(e){}if(navigator.vibrate)navigator.vibrate(200)}
 function head(t,s,out){return '<div class="top"><div><h1>'+t+'</h1><p class="sub">'+s+'</p></div>'+(out?'<button class="ghost" data-a="logout">Déconnexion</button>':view!=='home'?'<button class="ghost" data-a="go" data-v="home">Retour</button>':'')+'</div>'}
@@ -56,7 +57,7 @@ function client(){
   var h=head('Menu',tbl?'Table '+esc(tbl):'Commande depuis ton téléphone');
   if(!menu.length)h+='<p class="sub">Chargement du menu…</p>';
   menu.forEach(function(m){h+='<div class="card row"><div class="l">'+(m.image_url?'<img src="'+esc(m.image_url)+'" alt="">':'')+'<div>'+esc(m.name)+'<div class="price">'+esc(m.description||'')+' · '+eur(m.price)+'</div></div></div><div class="qty"><button class="round ghost" data-a="sub" data-v="'+m.id+'" aria-label="Retirer">−</button><b>'+(cart[m.id]||0)+'</b><button class="round" data-a="add" data-v="'+m.id+'" aria-label="Ajouter">+</button></div></div>'});
-  h+='<input id="nm" placeholder="Ton prénom ou numéro de table" value="'+esc(cname)+'"><input id="ph" type="tel" inputmode="tel" placeholder="Ton numéro de téléphone" value="'+esc(cphone)+'"><div class="err">'+cerr+'</div><button class="big" data-a="order">Commander · '+eur(total())+'</button>';
+  h+='<input id="nm" placeholder="Ton prénom ou numéro de table" value="'+esc(cname)+'"><div class="ph"><span>+221</span><input id="ph" type="tel" inputmode="numeric" maxlength="12" placeholder="77 828 69 88" value="'+fmt(cphone)+'"></div><div class="err">'+cerr+'</div><button class="big" data-a="order">Commander · '+eur(total())+'</button>';
   if(codes.length){h+='<h2>Mes commandes</h2>';codes.slice().reverse().forEach(function(c){h+='<div class="card row"><div>Commande #'+c.id+'</div><span class="tag '+sc(c.s)+'">'+LB[c.s]+'</span></div>'})}
   return h}
 function itemsTxt(o){return o.order_items.map(function(x){return x.quantity+' × '+esc(x.menu_items?x.menu_items.name:'?')}).join(', ')}
@@ -111,7 +112,7 @@ async function pollStatus(){
   for(var i=0;i<codes.length;i++){if(codes[i].s==='servie'||codes[i].s==='annulee')continue;var r=await db.rpc('get_order_status',{p_code:codes[i].code});if(r.data&&r.data!==codes[i].s){codes[i].s=r.data;ch=true}}
   if(ch){saveCodes();render()}}
 function val(id){var e=document.getElementById(id);return e?e.value:''}
-app.addEventListener('input',function(e){var i=e.target.id;if(i==='nm')cname=e.target.value;if(i==='ph')cphone=e.target.value;if(i==='em')em=e.target.value;if(i==='pw')pw=e.target.value});
+app.addEventListener('input',function(e){var i=e.target.id;if(i==='nm')cname=e.target.value;if(i==='ph'){var dg=e.target.value.replace(/\D/g,'');if(dg.indexOf('221')===0&&dg.length>9)dg=dg.slice(3);cphone=dg.slice(0,9);e.target.value=fmt(cphone)}if(i==='em')em=e.target.value;if(i==='pw')pw=e.target.value});
 app.addEventListener('change',async function(e){
   var id=e.target.dataset.up,f=e.target.files&&e.target.files[0];if(!id||!f)return;
   if(f.size>3e6){mmsg='Photo trop lourde (3 Mo maximum).';return render()}
@@ -138,8 +139,8 @@ app.addEventListener('click',async function(e){
   else if(a==='del'){ask=0;var rd=await db.from('orders').delete().eq('id',v);hmsg=rd.error?'Erreur : '+rd.error.message:'Commande supprimée.';await loadHist();return}
   else if(a==='order'){
     var its=menu.filter(function(m){return cart[m.id]}).map(function(m){return{item_id:m.id,qty:cart[m.id]}});
-    if(!its.length)cerr='Ajoute au moins un plat.';else if(!cname.trim())cerr='Indique ton prénom ou ta table.';else if(!/^[0-9+ .()-]{8,20}$/.test(cphone.trim()))cerr='Indique un numéro de téléphone valide.';
-    else{b.disabled=true;var r3=await db.rpc('place_order',{p_name:cname.trim(),p_phone:cphone.trim(),p_items:its});
+    if(!its.length)cerr='Ajoute au moins un plat.';else if(!cname.trim())cerr='Indique ton prénom ou ta table.';else if(!/^[0-9]{9}$/.test(cphone))cerr='Le numéro doit avoir 9 chiffres (ex. 77 828 69 88).';
+    else{b.disabled=true;var r3=await db.rpc('place_order',{p_name:cname.trim(),p_phone:'+221'+cphone,p_items:its});
       if(r3.error)cerr='Erreur : '+r3.error.message;else{cerr='';codes.push({id:r3.data.order_id,code:r3.data.tracking_code,s:'recue'});saveCodes();cart={}}}}
   else if(a==='login'){var r4=await db.auth.signInWithPassword({email:em.trim(),password:pw});if(r4.error){err='Email ou mot de passe incorrect.'}else{pw='';err='';return enter()}}
   else if(a==='logout'){await db.auth.signOut();if(chan){db.removeChannel(chan);chan=null}role='';view='home'}
